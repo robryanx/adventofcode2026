@@ -15,7 +15,7 @@ import (
 func filename(dayPart string, isSample bool) string {
 	folder := "inputs"
 	if isSample {
-		folder = filepath.Join(folder, "samples")
+		folder = "samples"
 	}
 
 	_, fileName, _, ok := runtime.Caller(0)
