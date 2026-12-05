@@ -13,22 +13,79 @@ func main() {
 	fmt.Println(part2())
 }
 
-type RuleType int32
+type Rule interface {
+	update(int) int
+}
 
-const (
-	RuleType_Add = iota
-	RuleType_Remove
-	RuleType_Times
-	RuleType_Divide
-	RuleType_Replace
-	RuleType_Octal
-)
+type Remove struct{}
 
-type Rule struct {
-	ruleType RuleType
-	num      int
-	find     int
-	replace  int
+func (r Remove) update(current int) int {
+	return current / 10
+}
+
+type Octal struct{}
+
+func (r Octal) update(current int) int {
+	octal := 0
+	place := 1
+
+	for current > 0 {
+		octal += (current % 8) * place
+		current /= 8
+		place *= 10
+	}
+
+	return octal
+}
+
+type Add struct {
+	num int
+}
+
+func (r Add) update(current int) int {
+	return current*10 + r.num
+}
+
+type Times struct {
+	num int
+}
+
+func (r Times) update(current int) int {
+	return current * r.num
+}
+
+type Divide struct {
+	num int
+}
+
+func (r Divide) update(current int) int {
+	return current / r.num
+}
+
+type Replace struct {
+	find    int
+	replace int
+}
+
+func (r Replace) update(current int) int {
+	if current == 0 && r.find == 0 {
+		return r.replace
+	}
+
+	result := 0
+	multiplier := 1
+
+	for current > 0 {
+		digit := current % 10
+		if digit == r.find {
+			digit = r.replace
+		}
+		result += digit * multiplier
+		multiplier *= 10
+		current /= 10
+	}
+
+	return result
 }
 
 var addRegex = regexp.MustCompile(`\[([0-9]{1})\]`)
@@ -53,39 +110,30 @@ func runWithDepthLimit(limit int) int {
 	var rules []Rule
 	for rule := range strSeq {
 		if rule == "[bksp]" {
-			rules = append(rules, Rule{
-				ruleType: RuleType_Remove,
-			})
+			rules = append(rules, Remove{})
 		} else if rule == "[oct]" {
-			rules = append(rules, Rule{
-				ruleType: RuleType_Octal,
-			})
+			rules = append(rules, Octal{})
 		} else if match := addRegex.FindStringSubmatch(rule); match != nil {
-			rules = append(rules, Rule{
-				ruleType: RuleType_Add,
-				num:      mustInt(match[1]),
+			rules = append(rules, Add{
+				num: mustInt(match[1]),
 			})
 		} else if match := timesRegex.FindStringSubmatch(rule); match != nil {
-			rules = append(rules, Rule{
-				ruleType: RuleType_Times,
-				num:      mustInt(match[1]),
+			rules = append(rules, Times{
+				num: mustInt(match[1]),
 			})
 		} else if match := divideRegex.FindStringSubmatch(rule); match != nil {
-			rules = append(rules, Rule{
-				ruleType: RuleType_Divide,
-				num:      mustInt(match[1]),
+			rules = append(rules, Divide{
+				num: mustInt(match[1]),
 			})
 		} else if match := replaceRegex.FindStringSubmatch(rule); match != nil {
-			rules = append(rules, Rule{
-				ruleType: RuleType_Replace,
-				find:     mustInt(match[1]),
-				replace:  mustInt(match[2]),
+			rules = append(rules, Replace{
+				find:    mustInt(match[1]),
+				replace: mustInt(match[2]),
 			})
 		}
 	}
 
-	totals := make(map[int]int, 1000)
-	rec(0, rules, 0, limit, totals)
+	totals := process(rules, limit)
 
 	total := 0
 	for count := range totals {
@@ -103,86 +151,36 @@ func mustInt(s string) int {
 	return num
 }
 
-func rec(current int, rules []Rule, depth, depthLimit int, totals map[int]int) {
-	if d, ok := totals[current]; ok && d <= depth {
-		return
-	}
-	totals[current] = depth
-	if depth == depthLimit {
-		return
-	}
+type node struct {
+	current int
+	depth   int
+}
 
-	for _, rule := range rules {
-		var next int
-		switch rule.ruleType {
-		case RuleType_Remove:
-			next = remove(current)
-		case RuleType_Octal:
-			next = octal(current)
-		case RuleType_Add:
-			next = add(current, rule.num)
-		case RuleType_Times:
-			next = times(current, rule.num)
-		case RuleType_Divide:
-			next = divide(current, rule.num)
-		case RuleType_Replace:
-			next = replace(current, rule.find, rule.replace)
+func process(rules []Rule, depthLimit int) map[int]struct{} {
+	queue := []node{{current: 0, depth: 0}}
+	totals := make(map[int]struct{}, 1000)
+
+	for len(queue) > 0 {
+		n := queue[0]
+		queue = queue[1:]
+
+		if _, ok := totals[n.current]; ok {
+			continue
 		}
-
-		if next > 9999 {
+		totals[n.current] = struct{}{}
+		if n.depth == depthLimit {
 			continue
 		}
 
-		rec(next, rules, depth+1, depthLimit, totals)
-	}
-}
+		for _, rule := range rules {
+			next := rule.update(n.current)
+			if next > 9999 {
+				continue
+			}
 
-func add(current, num int) int {
-	return current*10 + num
-}
-
-func remove(current int) int {
-	return current / 10
-}
-
-func times(current, num int) int {
-	return current * num
-}
-
-func divide(current, num int) int {
-	return current / num
-}
-
-func replace(current int, find, replace int) int {
-	if current == 0 && find == 0 {
-		return replace
-	}
-
-	result := 0
-	multiplier := 1
-
-	for current > 0 {
-		digit := current % 10
-		if digit == find {
-			digit = replace
+			queue = append(queue, node{current: next, depth: n.depth + 1})
 		}
-		result += digit * multiplier
-		multiplier *= 10
-		current /= 10
 	}
 
-	return result
-}
-
-func octal(current int) int {
-	octal := 0
-	place := 1
-
-	for current > 0 {
-		octal += (current % 8) * place
-		current /= 8
-		place *= 10
-	}
-
-	return octal
+	return totals
 }
