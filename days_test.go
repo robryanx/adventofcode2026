@@ -16,6 +16,7 @@ var expectations = map[string][]string{
 	"3": {"359", "1945"},
 	"4": {"7936", "1532"},
 	"5": {"17847", "44938430"},
+	"6": {"922", "33,42"},
 }
 
 func TestDays(t *testing.T) {

@@ -1,6 +1,9 @@
 package util
 
-import "iter"
+import (
+	"fmt"
+	"iter"
+)
 
 type Pos struct {
 	Y int
@@ -23,4 +26,10 @@ func CompactGrid(rows iter.Seq[string]) (map[Pos]struct{}, int, int) {
 	}
 
 	return grid, y, xLen
+}
+
+func PrintGrid(grid [][]byte) {
+	for y := 0; y < len(grid); y++ {
+		fmt.Printf("%s\n", string(grid[y]))
+	}
 }
